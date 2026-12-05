@@ -184,7 +184,6 @@
     {"text":"١٢٣","minorDigits":2,"expect":null,"note":"Arabic digits"},
     {"text":"1٫5","minorDigits":2,"expect":null,"note":"Arabic decimal separator"},
     {"text":"😀","minorDigits":2,"expect":null,"note":"emoji"},
-    {"text":"1.5\ud83d","minorDigits":2,"expect":null,"note":"lone surrogate"},
     {"text":"()","minorDigits":2,"expect":null},
     {"text":"(1)","minorDigits":2,"expect":null,"note":"accounting negative"},
     {"text":"1/2","minorDigits":2,"expect":null},

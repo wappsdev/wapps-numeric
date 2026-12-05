@@ -1,37 +1,15 @@
-//! Stub: every function is added by a failing test first.
+//! Exact numeric helpers shared bit for bit with the TypeScript package `@wapps/numeric`.
+//!
+//! The same input gives the same output in both languages; `vectors/*.json` in the repository pin it. The crate
+//! has no dependencies and builds for `wasm32-unknown-unknown`. See the repository README for the rules.
 
+mod decimal;
+mod float;
+mod int;
+
+pub use decimal::parse_decimal_minor;
+pub use float::{f32, f32_add, f32_div, f32_mul, f32_sub, print_f64, round_half_even_f64};
+pub use int::{div_half_even, mul_div_half_even, to_safe_minor};
+
+/// The largest minor-unit amount both languages accept: `Number.MAX_SAFE_INTEGER` (2^53 - 1) in TypeScript.
 pub const MAX_SAFE_MINOR: i64 = 9_007_199_254_740_991;
-
-pub fn div_half_even(_n: i128, _d: i128) -> Option<i128> {
-    unimplemented!()
-}
-pub fn mul_div_half_even(_a: i128, _b: i128, _d: i128) -> Option<i128> {
-    unimplemented!()
-}
-pub fn to_safe_minor(_x: i128) -> Option<i64> {
-    unimplemented!()
-}
-pub fn parse_decimal_minor(_text: &str, _minor_digits: u32) -> Option<i64> {
-    unimplemented!()
-}
-pub fn round_half_even_f64(_x: f64) -> f64 {
-    unimplemented!()
-}
-pub fn print_f64(_x: f64) -> String {
-    unimplemented!()
-}
-pub fn f32(_x: f64) -> f32 {
-    unimplemented!()
-}
-pub fn f32_add(_a: f32, _b: f32) -> f32 {
-    unimplemented!()
-}
-pub fn f32_sub(_a: f32, _b: f32) -> f32 {
-    unimplemented!()
-}
-pub fn f32_mul(_a: f32, _b: f32) -> f32 {
-    unimplemented!()
-}
-pub fn f32_div(_a: f32, _b: f32) -> f32 {
-    unimplemented!()
-}

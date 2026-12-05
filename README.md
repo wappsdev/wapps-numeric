@@ -99,7 +99,7 @@ wapps-numeric = { git = "https://github.com/wappsdev/wapps-numeric", tag = "v0.1
 
 Cargo finds the crate in `rust/` by its name. The crate has no dependencies. (`serde_json` is a dev-dependency used by
 the tests only; it is not resolved for a consumer.) For a private repository set `net.git-fetch-with-cli = true` in
-`~/.cargo/config.toml` so cargo uses your git credentials. The crate needs Rust 1.77 or newer (`round_ties_even`).
+`~/.cargo/config.toml` so cargo uses your git credentials. The crate needs Rust 1.82 or newer (`round_ties_even`, `repeat_n`).
 
 ## Vectors
 

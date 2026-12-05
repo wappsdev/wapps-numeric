@@ -26,20 +26,25 @@ fn load(name: &str) -> Vec<Value> {
     let path = vectors_dir().join(name);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let doc: Value = serde_json::from_str(&text).unwrap();
-    let cases = doc["cases"].as_array().unwrap_or_else(|| panic!("{name}: no cases array")).clone();
+    let cases = doc["cases"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{name}: no cases array"))
+        .clone();
     assert!(!cases.is_empty(), "{name}: zero cases");
     cases
 }
 
-fn big(v: &Value) -> i128 {
-    v.as_str().unwrap().parse().unwrap()
+/// An integer argument. A value outside i128 cannot be passed to the Rust function at all: the type refuses it, so
+/// such a case must expect null.
+fn big(v: &Value) -> Option<i128> {
+    v.as_str().unwrap().parse().ok()
 }
 
 fn big_or_null(v: &Value) -> Option<i128> {
     if v.is_null() {
         None
     } else {
-        Some(big(v))
+        Some(big(v).expect("an expected value must fit i128"))
     }
 }
 
@@ -57,7 +62,11 @@ fn f64_field(v: &Value) -> f64 {
     let text = v["text"].as_str().unwrap();
     assert_eq!(print_f64(x), text, "text of {}", v["bits"]);
     if x.is_finite() {
-        assert_eq!(text.parse::<f64>().unwrap().to_bits(), x.to_bits(), "text {text} reads back to other bits");
+        assert_eq!(
+            text.parse::<f64>().unwrap().to_bits(),
+            x.to_bits(),
+            "text {text} reads back to other bits"
+        );
     }
     x
 }
@@ -67,7 +76,11 @@ fn f32_field(v: &Value) -> f32 {
     let text = v["text"].as_str().unwrap();
     assert_eq!(format!("{x}"), text, "text of {}", v["bits"]);
     if x.is_finite() {
-        assert_eq!(text.parse::<f32>().unwrap().to_bits(), x.to_bits(), "text {text} reads back to other bits");
+        assert_eq!(
+            text.parse::<f32>().unwrap().to_bits(),
+            x.to_bits(),
+            "text {text} reads back to other bits"
+        );
     }
     x
 }
@@ -102,14 +115,22 @@ fn every_vectors_file_has_a_test_and_every_test_a_file() {
 #[test]
 fn div_half_even_vectors() {
     for c in load("div_half_even.json") {
-        assert_eq!(div_half_even(big(&c["n"]), big(&c["d"])), big_or_null(&c["expect"]), "{c}");
+        let want = big_or_null(&c["expect"]);
+        match (big(&c["n"]), big(&c["d"])) {
+            (Some(n), Some(d)) => assert_eq!(div_half_even(n, d), want, "{c}"),
+            _ => assert_eq!(want, None, "{c}: an argument outside i128 must expect null"),
+        }
     }
 }
 
 #[test]
 fn mul_div_half_even_vectors() {
     for c in load("mul_div_half_even.json") {
-        assert_eq!(mul_div_half_even(big(&c["a"]), big(&c["b"]), big(&c["d"])), big_or_null(&c["expect"]), "{c}");
+        let want = big_or_null(&c["expect"]);
+        match (big(&c["a"]), big(&c["b"]), big(&c["d"])) {
+            (Some(a), Some(b), Some(d)) => assert_eq!(mul_div_half_even(a, b, d), want, "{c}"),
+            _ => assert_eq!(want, None, "{c}: an argument outside i128 must expect null"),
+        }
     }
 }
 
@@ -117,7 +138,7 @@ fn mul_div_half_even_vectors() {
 fn to_safe_minor_vectors() {
     for c in load("to_safe_minor.json") {
         let want = big_or_null(&c["expect"]).map(|x| i64::try_from(x).unwrap());
-        assert_eq!(to_safe_minor(big(&c["x"])), want, "{c}");
+        assert_eq!(to_safe_minor(big(&c["x"]).unwrap()), want, "{c}");
     }
 }
 
@@ -126,10 +147,19 @@ fn parse_decimal_minor_vectors() {
     for c in load("parse_decimal_minor.json") {
         let want = big_or_null(&c["expect"]).map(|x| i64::try_from(x).unwrap());
         // A minorDigits that u32 cannot hold (negative, fractional) is refused by the type, so the vector must say null.
-        let digits = c["minorDigits"].as_u64().and_then(|n| u32::try_from(n).ok());
+        let digits = c["minorDigits"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok());
         match digits {
-            Some(m) => assert_eq!(parse_decimal_minor(c["text"].as_str().unwrap(), m), want, "{c}"),
-            None => assert_eq!(want, None, "{c}: minorDigits not a u32 but a value expected"),
+            Some(m) => assert_eq!(
+                parse_decimal_minor(c["text"].as_str().unwrap(), m),
+                want,
+                "{c}"
+            ),
+            None => assert_eq!(
+                want, None,
+                "{c}: minorDigits not a u32 but a value expected"
+            ),
         }
     }
 }
@@ -173,7 +203,11 @@ fn apply(op: &str, a: f32, b: f32) -> f32 {
 #[test]
 fn f32_ops_vectors() {
     for c in load("f32_ops.json") {
-        let got = apply(c["op"].as_str().unwrap(), f32_field(&c["a"]), f32_field(&c["b"]));
+        let got = apply(
+            c["op"].as_str().unwrap(),
+            f32_field(&c["a"]),
+            f32_field(&c["b"]),
+        );
         same_f32(got, f32_field(&c["expect"]), &c);
     }
 }

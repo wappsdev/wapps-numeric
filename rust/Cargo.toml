@@ -2,6 +2,7 @@
 name = "wapps-numeric"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.82"
 description = "Exact numeric helpers shared bit for bit with the TypeScript package @wapps/numeric"
 license = "UNLICENSED"
 publish = false

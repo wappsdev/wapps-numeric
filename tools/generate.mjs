@@ -534,9 +534,10 @@ function parseVectors() {
     ["1 ", "no-break space"], [" 1", ""], ["1​", "zero-width space"], ["﻿1", "byte order mark"], ["−1", "Unicode minus"], ["－1", "fullwidth hyphen"],
     ["٣", "Arabic-Indic digit three"], ["١٢", "Arabic-Indic digits"], ["１２", "fullwidth digits"], ["1.２", ""], ["১", "Bengali digit"],
     ["1́", "combining mark"], ["1.5\u0000", "NUL"], ["\u0000", ""], ["NaN", ""], ["Infinity", ""], ["-Infinity", ""], ["inf", ""], ["null", ""], ["undefined", ""], ["abc", ""],
-    ["1a", ""], ["a1", ""], ["1.5a", ""], ["1.a", ""], ["1.5.", ""], ["١٢٣", "Arabic digits"], ["1٫5", "Arabic decimal separator"], ["😀", "emoji"], ["1.5\ud83d", "lone surrogate"],
+    ["1a", ""], ["a1", ""], ["1.5a", ""], ["1.a", ""], ["1.5.", ""], ["١٢٣", "Arabic digits"], ["1٫5", "Arabic decimal separator"], ["😀", "emoji"],
     ["()", ""], ["(1)", "accounting negative"], ["1/2", ""], ["$1", ""], ["1%", ""], ["TRY 1", ""],
   ];
+  // (No lone-surrogate text: a Rust &str cannot hold one, so no vector can carry it to both sides.)
   for (const [text, note] of refuse) add(text, 2, note || undefined);
   // Bad minorDigits: refused whatever the text.
   add("1.5", 19, "minorDigits past 18");
