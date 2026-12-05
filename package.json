@@ -1,0 +1,30 @@
+{
+  "name": "@wapps/numeric",
+  "version": "0.1.0",
+  "description": "Exact numeric helpers shared bit for bit with the Rust crate wapps-numeric",
+  "type": "module",
+  "license": "UNLICENSED",
+  "sideEffects": false,
+  "main": "./ts/dist/index.js",
+  "types": "./ts/dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./ts/dist/index.d.ts",
+      "default": "./ts/dist/index.js"
+    }
+  },
+  "files": [
+    "ts/dist"
+  ],
+  "scripts": {
+    "build": "tsc -p ts/tsconfig.json",
+    "typecheck": "tsc -p ts/tsconfig.json --noEmit && tsc -p ts/test/tsconfig.json",
+    "test": "npm run build && npm run typecheck && node --test \"ts/test/*.test.ts\"",
+    "vectors": "node tools/generate.mjs",
+    "vectors:check": "node tools/generate.mjs --check"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "6.0.3"
+  }
+}
