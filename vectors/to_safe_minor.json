@@ -1,0 +1,22 @@
+{
+  "function": "toSafeMinor",
+  "doc": "x as a safe integer, or null when |x| > 2^53 - 1. Integers are strings.",
+  "cases": [
+    {"x":"0","expect":"0","note":"zero"},
+    {"x":"1","expect":"1"},
+    {"x":"-1","expect":"-1"},
+    {"x":"9007199254740991","expect":"9007199254740991","note":"MAX_SAFE_INTEGER"},
+    {"x":"-9007199254740991","expect":"-9007199254740991","note":"-MAX_SAFE_INTEGER"},
+    {"x":"9007199254740992","expect":null,"note":"2^53: refused"},
+    {"x":"-9007199254740992","expect":null,"note":"-2^53: refused"},
+    {"x":"9007199254740993","expect":null},
+    {"x":"-9007199254740993","expect":null},
+    {"x":"9223372036854775807","expect":null,"note":"i64::MAX: refused"},
+    {"x":"-9223372036854775808","expect":null,"note":"i64::MIN: refused"},
+    {"x":"9223372036854775808","expect":null},
+    {"x":"170141183460469231731687303715884105727","expect":null},
+    {"x":"-170141183460469231731687303715884105728","expect":null},
+    {"x":"123456789012345","expect":"123456789012345"},
+    {"x":"-123456789012345","expect":"-123456789012345"}
+  ]
+}
