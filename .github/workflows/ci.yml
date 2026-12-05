@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  vectors:
+    name: vectors are what the generator writes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node tools/generate.mjs --check
+
+  rust:
+    name: rust (native tests, wasm32 build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+      - run: cargo test --manifest-path rust/Cargo.toml
+      - run: cargo build --manifest-path rust/Cargo.toml --target wasm32-unknown-unknown --release
+
+  typescript:
+    name: typescript (node tests, committed dist is current)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      # ts/dist is committed so that a git tag installs without a build step. The build must not change it.
+      - run: git diff --exit-code -- ts/dist

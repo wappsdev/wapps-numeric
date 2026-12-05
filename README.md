@@ -1,0 +1,132 @@
+# wapps-numeric
+
+One numeric core for every wapps project that computes in both TypeScript and Rust. The same input gives the same
+output, bit for bit, in both languages. One repository holds both implementations and ONE set of test vectors. CI
+fails when either side differs from the vectors.
+
+- `rust/` is the crate `wapps-numeric` (std only, builds for `wasm32-unknown-unknown`).
+- `ts/` holds the source of the npm package `@wapps/numeric` (ESM, no runtime dependencies, runs in Node and workerd).
+- `vectors/*.json` are the shared test vectors. `tools/generate.mjs` writes them.
+- `docs/SPEC.md` is the specification. `docs/V0.2-TEXT.md` lists the sources for the planned text module.
+
+## The rules
+
+These are the estate's numeric rules. Each project follows them; this repository implements the shared parts.
+
+1. Money is integer minor units, never a float. In TypeScript a minor amount is a `number` inside
+   `Number.MAX_SAFE_INTEGER`. Any intermediate that can pass 2^53 is computed in `bigint`. A result beyond the safe
+   range is an explicit refusal. Non-integer input is refused at the boundary.
+2. One rounding rule per purpose, implemented once per language here, pinned by the same vectors, negative ties
+   included. Exact-integer rounding (`divHalfEven`) and float-to-integer rounding (`roundHalfEvenF64`) are different
+   functions with different vectors.
+3. Decimal text is parsed on digit strings (bigint), never with `parseFloat`, `Number()` or `str::parse::<f64>` on
+   money.
+4. Floats only where both sides do the same IEEE-754 basic operations (+ - * / sqrt) in the same order. No parity is
+   assumed for exp, log, pow and trigonometry: those live only in Rust (wasm), and TypeScript calls them. Integer
+   powers are written as repeated multiplication, never `**`, `Math.pow` or `powi`.
+5. float32 data: both sides cast after EVERY operation, in the same order (`Math.fround` / `f32`).
+6. Cross-language golden vectors exist for every numeric function a project ports. This repository's vectors cover
+   the shared helpers. Each project keeps its own Rust-dumped goldens for its domain functions, written in the same
+   string form.
+7. Text that is hashed or compared across languages (case folding, normalisation) uses a pinned Unicode version or an
+   explicit code-point table, kept pinned as long as stored values depend on it. (The `text` module is planned for v0.2.)
+8. Fixtures print numbers in one canonical form: shortest round-trip, and one rule for an integral f64 (`1`, never
+   `1.0`). `printF64` is that form.
+9. Each project has a "numeric gate" test: money paths refuse `parseFloat` and `Number(` (TypeScript) and `as f64` on
+   `*_minor` values (Rust). A grep-level test is enough.
+
+## Functions
+
+The names are the same in both languages: camelCase in TypeScript, snake_case in Rust. A refusal is `null` in
+TypeScript and `None` in Rust. Neither side throws or panics on any input.
+
+| TypeScript | Rust | What it does |
+|---|---|---|
+| `divHalfEven(n: bigint, d: bigint): bigint \| null` | `div_half_even(n: i128, d: i128) -> Option<i128>` | `n / d` rounded half to even, floor based: `-0.5` is 0, `-1.5` is -2, `-2.5` is -2. Refused for `d <= 0`. |
+| `mulDivHalfEven(a, b, d): bigint \| null` | `mul_div_half_even(a, b, d) -> Option<i128>` | `a * b / d` half to even, the product exact. For `amount * bps / 10000`. |
+| `toSafeMinor(x: bigint): number \| null` | `to_safe_minor(x: i128) -> Option<i64>` | `x` when `abs(x) <= 2^53 - 1`, else a refusal. |
+| `parseDecimalMinor(text: string, minorDigits: number): number \| null` | `parse_decimal_minor(text: &str, minor_digits: u32) -> Option<i64>` | Decimal text to minor units. See below. |
+| `roundHalfEvenF64(x: number): number` | `round_half_even_f64(x: f64) -> f64` | The exact binary value of `x` rounded to an integer, ties to even. |
+| `printF64(x: number): string` | `print_f64(x: f64) -> String` | Rust's `Display` for `f64`. See below. |
+| `f32(x: number): number` | `f32(x: f64) -> f32` | Nearest float32, ties to even. |
+| `f32Add`, `f32Sub`, `f32Mul`, `f32Div` | `f32_add`, `f32_sub`, `f32_mul`, `f32_div` | One float32 operation, rounded once. |
+
+### Pinned behaviour
+
+- **Integer range.** `divHalfEven` and `mulDivHalfEven` accept values inside the i128 range on both sides.
+  A TypeScript `bigint` outside that range, or a product `a * b` outside it, is refused, so both sides refuse the
+  same inputs. (Rust `div_half_even` compares the remainder with its complement, so a very large `d` cannot overflow.)
+- **`parseDecimalMinor`.** Accepted: an optional leading `-`, ASCII digits, an optional `.` with ASCII digits
+  (`"1."` is allowed). Refused: `".5"`, `"-.5"`, `"+1"`, `"-"`, `""`, `"1.2.3"`, exponents, spaces, a trailing newline,
+  thousands separators, non-ASCII digits. More decimals than `minorDigits` round half to even on the magnitude,
+  before the sign. `"-0.00"` is `0` (never `-0`). A result beyond +-(2^53 - 1) is refused, also when rounding up
+  causes it. `minorDigits` must be an integer in `0..=18`, else the call is refused.
+- **`roundHalfEvenF64`.** NaN and infinities come back unchanged. A zero result keeps the sign of the input
+  (`-0.4` gives `-0`, as Rust's `round_ties_even`).
+- **`printF64`.** It prints what Rust's `format!("{}", x)` prints, which never uses an exponent: `1e21` is
+  `1000000000000000000000`, `1e-7` is `0.0000001`, `5e-324` is `0.` followed by 323 digits ending in 5. An integral
+  value has no fraction (`1`, never `1.0`). `-0` prints `-0`. NaN prints `NaN`, the infinities `inf` and `-inf`.
+  This differs from JavaScript's `String(x)` above 1e21 and below 1e-6, and for `-0`. When two shortest candidates
+  are exactly equally close, Rust takes the larger one; so does this package (V8 does not always).
+- **float32.** TypeScript values are doubles that hold a float32. The helpers cast the operands and the result with
+  `Math.fround`, so any double is accepted and the answer is the Rust `f32` answer.
+- **NaN.** Vectors compare NaN as "any NaN": the sign and payload of a NaN differ between CPUs.
+
+## Using it
+
+Pin a git tag. The repository is private, so the machine needs git access to `wappsdev/wapps-numeric`.
+
+### npm
+
+```sh
+npm install github:wappsdev/wapps-numeric#v0.1.0
+```
+
+```ts
+import { divHalfEven, parseDecimalMinor, printF64 } from "@wapps/numeric";
+```
+
+npm cannot install a package from a subdirectory of a git repository, so the repository root is the package
+(`package.json` at the root, name `@wapps/numeric`). The compiled JavaScript and the type declarations in `ts/dist/`
+are committed, so an install needs no build and no install script. CI fails when `ts/dist/` is not what `npm run
+build` writes. The package has no runtime dependencies and uses no Node API.
+
+### cargo
+
+```toml
+wapps-numeric = { git = "https://github.com/wappsdev/wapps-numeric", tag = "v0.1.0" }
+```
+
+Cargo finds the crate in `rust/` by its name. The crate has no dependencies. (`serde_json` is a dev-dependency used by
+the tests only; it is not resolved for a consumer.) For a private repository set `net.git-fetch-with-cli = true` in
+`~/.cargo/config.toml` so cargo uses your git credentials. The crate needs Rust 1.77 or newer (`round_ties_even`).
+
+## Vectors
+
+`vectors/*.json` hold `{ function, doc, cases }`. Integers are strings (a JSON number loses digits past 2^53); a
+refusal is `null`. Every float is `{ "text": "...", "bits": "0x..." }`: the shortest round-trip text (Rust `Display`
+form) AND the exact bits, so a printing difference can never hide a value difference. Both test suites check the text
+as well as the bits.
+
+`tools/generate.mjs` writes them. Expected values come from exact bigint and rational arithmetic only; neither
+implementation is the oracle, and the script imports neither. It is deterministic (a seeded generator), so
+`node tools/generate.mjs --check` fails when `vectors/` is not what the script writes. Hand-written cases are listed in
+the script next to the random ones.
+
+Each test suite fails when `vectors/` holds a file it does not handle, or a file has no cases.
+
+## Development
+
+```sh
+node tools/generate.mjs        # rewrite vectors/
+npm ci && npm test             # build ts/dist, typecheck, run the vector tests (Node 24)
+cargo test --manifest-path rust/Cargo.toml
+cargo build --manifest-path rust/Cargo.toml --target wasm32-unknown-unknown --release
+```
+
+After a change in `ts/src/`, run `npm run build` and commit `ts/dist/` with it.
+
+## Releasing
+
+Change the version in `package.json` and `rust/Cargo.toml`, rebuild `ts/dist/`, wait for green CI on `main`, then tag
+`vX.Y.Z` and push the tag. Consumers pin the tag.
