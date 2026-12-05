@@ -98,8 +98,11 @@ wapps-numeric = { git = "https://github.com/wappsdev/wapps-numeric", tag = "v0.1
 ```
 
 Cargo finds the crate in `rust/` by its name. The crate has no dependencies. (`serde_json` is a dev-dependency used by
-the tests only; it is not resolved for a consumer.) For a private repository set `net.git-fetch-with-cli = true` in
-`~/.cargo/config.toml` so cargo uses your git credentials. The crate needs Rust 1.82 or newer (`round_ties_even`, `repeat_n`).
+the tests only; it is not resolved for a consumer, and `Cargo.lock` of a consumer does not list it.) The repository is
+private, so cargo needs git access. This works with the https URL above when git has credentials for github.com (checked
+with the GitHub CLI credential helper); if your cargo cannot read them, set `CARGO_NET_GIT_FETCH_WITH_CLI=true` so cargo
+calls the `git` program. The crate needs Rust 1.82 or newer (`round_ties_even`, `repeat_n`); CI builds with the current
+stable toolchain only.
 
 ## Vectors
 
