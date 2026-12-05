@@ -63,9 +63,12 @@ Decimal text:
 Float:
 - `roundHalfEvenF64(x)` — the exact binary value of x rounded to an integer, ties to even (Go `%.0f`, Rust `{:.0}`):
   2.5 → 2, 0.5 → 0, -2.5 → -2, 2.675-style values round by their binary value. Returns an f64 integer value.
-- `printF64(x)` — shortest round-trip text; integral values print without a fraction (`1`, `-0` → `0`? decide and pin
-  with Rust's behaviour documented), no exponent form for |x| in [1e-7, 1e21) to match Rust's `Display` for f64 —
-  read Rust's `impl Display for f64` and pin it exactly, including tiny and huge values, NaN and infinities.
+- `printF64(x)` — Rust's `format!("{}", x)` for f64, pinned exactly: shortest round-trip digits, plain positional
+  notation and NEVER an exponent (`1e21` is `1000000000000000000000`, `1e-7` is `0.0000001`, `5e-324` is `0.` plus 323
+  digits ending in 5), integral values without a fraction (`1`, never `1.0`), `-0` is `-0`, `NaN`, `inf`, `-inf`.
+  (The first draft of this line said "no exponent form for |x| in [1e-7, 1e21)"; that is JavaScript's rule, and Rust
+  never prints an exponent. Verified by a Rust probe on 2026-12-06 and pinned by vectors.) An exact tie between two
+  shortest candidates goes to the larger one, as in Rust.
 - `f32(x)`, `f32Add`, `f32Sub`, `f32Mul`, `f32Div` — float32 helpers that cast after the operation.
 
 Text (module `text`, v0.2 — after royco hands over its pinned table and its exhaustive check):
