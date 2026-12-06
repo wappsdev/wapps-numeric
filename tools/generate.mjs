@@ -879,6 +879,140 @@ function f32ChainVectors() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Text (module `text`): Go's unicode.ToLower and unicode.IsSpace at Unicode 15.0.0, read from Go's own output.
+// The oracle is tools/sources/go-task-hash.json (written by Go, copied from royco), never an implementation here.
+
+const GO = JSON.parse(readFileSync(join(ROOT, "tools/sources/go-task-hash.json"), "utf8"));
+const GO_LOWER = new Map(Object.entries(GO.lower).map(([from, to]) => [parseInt(from, 16), parseInt(to, 16)]));
+const GO_SPACE = new Set(GO.space.map((s) => parseInt(s, 16)));
+
+/** The 55 letters that a newer Unicode lower-cases and Go (Unicode 15.0.0) leaves alone. */
+const AFTER_UNICODE_15 = [0x1c89, 0xa7cb, 0xa7cc, 0xa7ce, 0xa7d2, 0xa7d4, 0xa7da, 0xa7dc];
+for (let cp = 0x10d50; cp <= 0x10d65; cp++) AFTER_UNICODE_15.push(cp);
+for (let cp = 0x16ea0; cp <= 0x16eb8; cp++) AFTER_UNICODE_15.push(cp);
+if (AFTER_UNICODE_15.length !== 55) throw new Error("the list of letters after Unicode 15 must have 55 entries");
+for (const cp of AFTER_UNICODE_15) if (GO_LOWER.has(cp)) throw new Error(`U+${cp.toString(16)} is in Go's table`);
+
+const codePoints = (s) => Array.from(s, (c) => c.codePointAt(0));
+const refLower = (s) => String.fromCodePoint(...codePoints(s).map((cp) => GO_LOWER.get(cp) ?? cp));
+const refTrim = (s) => {
+  const cps = codePoints(s);
+  let from = 0;
+  let to = cps.length;
+  while (from < to && GO_SPACE.has(cps[from])) from++;
+  while (to > from && GO_SPACE.has(cps[to - 1])) to--;
+  return String.fromCodePoint(...cps.slice(from, to));
+};
+const refFields = (s) => {
+  const words = [];
+  let cur = [];
+  for (const cp of codePoints(s)) {
+    if (GO_SPACE.has(cp)) {
+      if (cur.length > 0) words.push(String.fromCodePoint(...cur));
+      cur = [];
+    } else cur.push(cp);
+  }
+  if (cur.length > 0) words.push(String.fromCodePoint(...cur));
+  return words;
+};
+const refNormalize = (s) => refFields(refLower(refTrim(s))).join(" ");
+
+const isScalar = (cp) => cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff);
+function randomScalar(rng) {
+  for (;;) {
+    const cp = rng.int(0, 5) === 0 ? rng.int(0, 0x10ffff) : rng.int(0, 0x24f);
+    if (isScalar(cp)) return cp;
+  }
+}
+function randomText(rng, pool) {
+  const n = rng.int(0, 12);
+  let s = "";
+  for (let i = 0; i < n; i++) s += String.fromCodePoint(rng.int(0, 3) === 0 ? randomScalar(rng) : rng.pick(pool));
+  return s;
+}
+/** A hand-written string: JSON escapes (\\uXXXX) are decoded, so invisible characters can be written visibly. */
+const lit = (s) => JSON.parse(`"${s}"`);
+
+function lowerVectors() {
+  const rng = makeRng(0x70c4);
+  const cases = [];
+  for (const [from, to] of [...GO_LOWER].sort((a, b) => a[0] - b[0])) {
+    cases.push({ input: String.fromCodePoint(from), expect: String.fromCodePoint(to), note: `U+${from.toString(16).toUpperCase()} changes` });
+  }
+  for (const cp of AFTER_UNICODE_15) cases.push({ input: String.fromCodePoint(cp), expect: String.fromCodePoint(cp), note: `U+${cp.toString(16).toUpperCase()} is a letter after Unicode 15: stays` });
+  const hand = [
+    "", "a", "Hello World", "HELLO", "\\u0130", "\\u0130STANBUL", "I", "\\u0131", "\\u03a3", "\\u0391\\u03a3", "\\u03a3\\u039f\\u03a6\\u0399\\u0391 \\u03a4\\u0395\\u03a3\\u03a4", "\\u03c2",
+    "\\u00df", "\\u1e9e", "\\u01c4 \\u01c5 \\u01c6", "\\u212a", "\\u2126", "\\u212b", "\\u00c7\\u015e\\u011e\\u0130\\u00d6\\u00dc", "I\\u0307", "\\ud801\\udc00", "\\ud83d\\ude00 A", "caf\\u00e9 CAF\\u00c9",
+    "A\\u0300", "ABC \\u0391\\u0392\\u0393 \\u0410\\u0411\\u0412", "\\u2160\\u2161", "\\u24b6", "\\uff21\\uff22", "\\u0000\\u007f", "ABC\\u0085DEF",
+  ].map(lit);
+  for (const s of hand) cases.push({ input: s, expect: refLower(s) });
+  const pool = [...GO_LOWER.keys(), 0x41, 0x5a, 0x61, 0x7a, 0x20, 0x09, 0x0130, 0x03a3, 0x1c89, 0x10d50];
+  for (let i = 0; i < 150; i++) {
+    const cp = randomScalar(rng);
+    cases.push({ input: String.fromCodePoint(cp), expect: refLower(String.fromCodePoint(cp)), note: GO_LOWER.has(cp) ? "random, changes" : "random, stays" });
+  }
+  for (let i = 0; i < 250; i++) {
+    const s = randomText(rng, pool);
+    cases.push({ input: s, expect: refLower(s) });
+  }
+  // Hard asserts of literal expectations (written by hand, compared with Go's table).
+  const must = (input, want) => {
+    if (refLower(lit(input)) !== lit(want)) throw new Error(`lowerPinned(${input}): Go table gives ${JSON.stringify(refLower(lit(input)))}, want ${want}`);
+  };
+  must("\\u0130", "i"); // not "i" plus a combining dot
+  must("\\u0391\\u03a3", "\\u03b1\\u03c3"); // a final capital sigma is sigma, not final sigma
+  must("\\u1c89", "\\u1c89");
+  return cases;
+}
+
+function trimVectors() {
+  const rng = makeRng(0x7125);
+  const spaces = [...GO_SPACE].sort((a, b) => a - b);
+  const cases = [];
+  for (const cp of spaces) {
+    const c = String.fromCodePoint(cp);
+    const label = `U+${cp.toString(16).toUpperCase()}`;
+    cases.push({ input: `${c}x${c}`, expect: "x", note: `${label} is trimmed` });
+    cases.push({ input: c, expect: "", note: `${label} alone` });
+    cases.push({ input: `a${c}b`, expect: `a${c}b`, note: `${label} inside stays` });
+  }
+  // Not spaces for Go: the look-alikes where JavaScript's trim() or \\s differs.
+  for (const cp of [0x00, 0x1c, 0x1d, 0x1e, 0x1f, 0xad, 0x180e, 0x200b, 0x200c, 0x200d, 0x2060, 0x2800, 0x3164, 0xfeff, 0xfffd]) {
+    const c = String.fromCodePoint(cp);
+    cases.push({ input: `${c}x${c}`, expect: `${c}x${c}`, note: `U+${cp.toString(16).toUpperCase()} is not a space for Go` });
+  }
+  const hand = ["", " ", "x", " x ", "\\t\\n\\u000b\\f\\r x \\u0085\\u00a0", "\\u0085x\\u0085", "  a  b  ", "\\ufeffx\\ufeff", "\\u2003\\u3000x\\u2028\\u2029", "x\\u0085 y", "\\u00a0\\u00a0"].map(lit);
+  for (const s of hand) cases.push({ input: s, expect: refTrim(s) });
+  const pool = [...spaces, 0x41, 0x62, 0x20, 0xfeff, 0x200b, 0x180e, 0x130];
+  for (let i = 0; i < 250; i++) {
+    const s = randomText(rng, pool);
+    cases.push({ input: s, expect: refTrim(s) });
+  }
+  return cases;
+}
+
+function normalizeVectors() {
+  const rng = makeRng(0x4e0f);
+  const cases = [];
+  // Royco's vectors, with the text Go printed.
+  for (const v of GO.vectors) {
+    if (refNormalize(v.task) !== v.normalized) throw new Error(`reference disagrees with Go for ${JSON.stringify(v.task)}`);
+    cases.push({ input: v.task, expect: v.normalized, note: "from Go (royco)" });
+  }
+  const hand = [
+    "", "   ", "x", "  Deploy   the STAGING\\tserver\\n", "A\\u0085B", "a\\ufeffb", "a\\u180eb", "\\u0130STANBUL  \\u0130zmir", "\\u03a3\\u03a3 \\u03a3", " \\u00a0 a \\u2003 b \\u3000 ",
+    "ONE\\r\\nTWO\\rTHREE", "Tab\\tseparated\\tvalues", "caf\\u00c9   CAF\\u00e9",
+  ].map(lit);
+  for (const s of hand) cases.push({ input: s, expect: refNormalize(s) });
+  const pool = [...GO_SPACE, 0x41, 0x42, 0x61, 0x20, 0x20, 0x130, 0x3a3, 0xfeff, 0x1c89, 0x10d50, 0x1d7];
+  for (let i = 0; i < 300; i++) {
+    const s = randomText(rng, pool);
+    cases.push({ input: s, expect: refNormalize(s) });
+  }
+  return cases;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 
 const FILES = {
   "div_half_even.json": { function: "divHalfEven", doc: "n / d to the nearest integer, a tie to the even one; null for d <= 0 or an argument outside i128. Integers are strings.", cases: divVectors },
@@ -889,8 +1023,14 @@ const FILES = {
   "print_f64.json": { function: "printF64", doc: "Rust's Display for f64: shortest round-trip digits, plain positional notation (never an exponent), -0 is \"-0\", NaN, inf, -inf.", cases: printVectors },
   "f32_convert.json": { function: "f32", doc: "An f64 rounded to the nearest f32, ties to even; overflow is infinity. NaN expects any NaN.", cases: f32ConvertVectors },
   "f32_ops.json": { function: "f32Add f32Sub f32Mul f32Div", doc: "One f32 operation on two f32 values, rounded once. NaN expects any NaN.", cases: f32OpsVectors },
+  "lower_pinned.json": { function: "lowerPinned", ascii: true, doc: "Lower case by Go's unicode.ToLower at Unicode 15.0.0: each code point on its own, no context. Strings are written with \\u escapes.", cases: lowerVectors },
+  "go_trim.json": { function: "goTrim", ascii: true, doc: "Go's strings.TrimSpace: removes Go's unicode.IsSpace set at both ends (U+0085 is in, U+FEFF and U+180E are not).", cases: trimVectors },
+  "normalize_text.json": { function: "normalizeText", ascii: true, doc: "Go's strings.Join(strings.Fields(strings.ToLower(strings.TrimSpace(s))), \" \"): trimmed, lower-cased, every inner run of Go white space one space.", cases: normalizeVectors },
   "f32_chain.json": { function: "f32Add f32Sub f32Mul f32Div", doc: "A chain of f32 operations; expect lists the value after each step. NaN expects any NaN.", cases: f32ChainVectors },
 };
+
+// JSON with every non-ASCII code unit written as a \\u escape, so that invisible characters stay visible in review.
+const asciiJson = (value) => JSON.stringify(value).replace(/[\u007f-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 
 const check = process.argv.includes("--check");
 let stale = false;
@@ -903,7 +1043,7 @@ for (const [name, def] of Object.entries(FILES)) {
     `  "function": ${JSON.stringify(def.function)},\n` +
     `  "doc": ${JSON.stringify(def.doc)},\n` +
     `  "cases": [\n` +
-    cases.map((c) => "    " + JSON.stringify(c)).join(",\n") +
+    cases.map((c) => "    " + (def.ascii ? asciiJson(c) : JSON.stringify(c))).join(",\n") +
     "\n  ]\n}\n";
   const path = join(OUT, name);
   if (check) {
