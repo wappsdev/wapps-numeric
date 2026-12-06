@@ -122,8 +122,11 @@ Pin a git tag. The repository is public, so no token or credential is needed.
 ### npm
 
 ```sh
-npm install github:wappsdev/wapps-numeric#v0.1.0
+npm install git+https://github.com/wappsdev/wapps-numeric.git#v0.1.1
 ```
+
+Use the `git+https` form. The short `github:` form is written to `package-lock.json` as a `git+ssh` URL,
+which fails in CI without an SSH key.
 
 ```ts
 import { divHalfEven, parseDecimalMinor, printF64 } from "@wapps/numeric";
@@ -137,7 +140,7 @@ build` writes. The package has no runtime dependencies and uses no Node API.
 ### cargo
 
 ```toml
-wapps-numeric = { git = "https://github.com/wappsdev/wapps-numeric", tag = "v0.1.0" }
+wapps-numeric = { git = "https://github.com/wappsdev/wapps-numeric", tag = "v0.1.1" }
 ```
 
 Cargo finds the crate in `rust/` by its name. The crate has no dependencies. (`serde_json` is a dev-dependency used by
