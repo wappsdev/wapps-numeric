@@ -6,8 +6,8 @@ fails when either side differs from the vectors.
 
 - `rust/` is the crate `wapps-numeric` (std only, builds for `wasm32-unknown-unknown`).
 - `ts/` holds the source of the npm package `@wapps/numeric` (ESM, no runtime dependencies, runs in Node and workerd).
-- `vectors/*.json` are the shared test vectors. `tools/generate.mjs` writes them.
-- `docs/SPEC.md` is the specification. `docs/V0.2-TEXT.md` lists the sources for the planned text module.
+- `vectors/*.json` are the shared test vectors. `tools/generate.mjs` writes them. `tables/text.txt` is the pinned text table.
+- `docs/SPEC.md` is the specification. `docs/V0.2-TEXT.md` records the sources of the text module.
 
 ## The rules
 
@@ -29,7 +29,7 @@ These are the estate's numeric rules. Each project follows them; this repository
    the shared helpers. Each project keeps its own Rust-dumped goldens for its domain functions, written in the same
    string form.
 7. Text that is hashed or compared across languages (case folding, normalisation) uses a pinned Unicode version or an
-   explicit code-point table, kept pinned as long as stored values depend on it. (The `text` module is planned for v0.2.)
+   explicit code-point table, kept pinned as long as stored values depend on it. (The text functions below pin it.)
 8. Fixtures print numbers in one canonical form: shortest round-trip, and one rule for an integral f64 (`1`, never
    `1.0`). `printF64` is that form.
 9. Each project has a "numeric gate" test: money paths refuse `parseFloat` and `Number(` (TypeScript) and `as f64` on
@@ -53,6 +53,9 @@ or JSON data gets a refusal, never an exception.
 | `printF64(x: number): string` | `print_f64(x: f64) -> String` | Rust's `Display` for `f64`. See below. |
 | `f32(x: number): number` | `f32(x: f64) -> f32` | Nearest float32, ties to even. |
 | `f32Add`, `f32Sub`, `f32Mul`, `f32Div` | `f32_add`, `f32_sub`, `f32_mul`, `f32_div` | One float32 operation, rounded once. |
+| `lowerPinned(s: string): string` | `lower_pinned(s: &str) -> String` | Go's `strings.ToLower` at Unicode 15.0.0, by a committed table. |
+| `goTrim(s: string): string` | `go_trim(s: &str) -> &str` | Go's `strings.TrimSpace`: Go's `unicode.IsSpace` set at both ends. |
+| `normalizeText(s: string): string` | `normalize_text(s: &str) -> String` | `strings.Join(strings.Fields(strings.ToLower(strings.TrimSpace(s))), " ")`. |
 
 ### Pinned behaviour
 
@@ -82,6 +85,35 @@ or JSON data gets a refusal, never an exception.
   (the text `1.0000000596046447753906251` is just above the midpoint between two f32 values, so `parse::<f32>()` rounds it
   up; read as a double it becomes the midpoint exactly, and `f32(x_f64)` then ties down to the even neighbour, `1`).
 - **NaN.** Vectors compare NaN as "any NaN": the sign and payload of a NaN differ between CPUs.
+
+### Text (v0.2)
+
+`lowerPinned`, `goTrim` and `normalizeText` give the same string in TypeScript, Rust and Go. They exist for text that is
+hashed or compared across languages (royco's task hash is the first user), so they follow Go, not the host runtime.
+
+- **One committed table.** `tables/text.txt` holds Go's `unicode.ToLower` (the 1,433 code points that change) and Go's
+  `unicode.IsSpace` set (25 code points), at Unicode 15.0.0. `tools/generate-text-table.mjs` writes it once from Go's own
+  output (`tools/sources/go-task-hash.json`, written by the Go program next to it, copied unchanged from royco). Rust
+  reads the file with `include_str!`; TypeScript reads the same text from the generated module `ts/src/text-table.ts`.
+  Neither side uses the runtime's Unicode data: no `char::to_lowercase`, no `toLowerCase`, no `\s`, no `trim()`.
+- **Pinned to Unicode 15.0.0 for as long as stored values depend on it.** Letters that a newer Unicode lower-cases and Go
+  15.0.0 does not (55 of them: U+1C89, U+A7CB, U+A7CC, U+A7CE, U+A7D2, U+A7D4, U+A7DA, U+A7DC, U+10D50..U+10D65,
+  U+16EA0..U+16EB8) stay unchanged. To move to a newer Unicode, change the table and say so in the release notes: every
+  stored hash that depends on it changes.
+- **Go's rules, not JavaScript's.** Each code point is lower-cased on its own: U+0130 becomes a plain `i` (JavaScript
+  gives `i` plus U+0307), and a capital sigma is always `σ` (JavaScript gives `ς` at the end of a word). U+0085 is white
+  space and U+FEFF and U+180E are not (JavaScript's `\s` and `trim()` are the other way round).
+- **Lone surrogates.** A Rust `&str` cannot hold one; TypeScript passes it through unchanged. A value that is not a
+  string gives `""` in TypeScript.
+- **What is not here.** The SHA-256 step (`taskHash`) and `tasksByHash` stay in royco. They would add a hash dependency
+  to a std-only crate, and every project has SHA-256 already (`crypto.subtle`, a hash crate). What must be shared is the
+  text that goes into the hash: `normalizeText`. Royco's twelve task vectors are in `vectors/normalize_text.json` with the
+  normalized text Go printed, so royco keeps checking its own digests against `normalizeText`.
+- **Tests.** Both suites check every Unicode scalar value (1,112,064) against Go's output, and the shared vectors
+  (`lower_pinned.json`: every changed code point and the 55 letters; `go_trim.json`: the whole space set and look-alikes;
+  `normalize_text.json`). A TypeScript test checks that its module holds exactly the text of `tables/text.txt`.
+- The Rust crate reads `../../tables/text.txt` from the repository, so it builds from a git checkout (the supported way)
+  but is not meant for `cargo package`.
 
 ## Using it
 
@@ -133,6 +165,7 @@ Each test suite fails when `vectors/` holds a file it does not handle, or a file
 
 ```sh
 node tools/generate.mjs        # rewrite vectors/
+node tools/generate-text-table.mjs   # rewrite tables/text.txt and ts/src/text-table.ts
 npm ci && npm test             # build ts/dist, typecheck, run the vector tests (Node 24)
 cargo test --manifest-path rust/Cargo.toml
 cargo build --manifest-path rust/Cargo.toml --target wasm32-unknown-unknown --release

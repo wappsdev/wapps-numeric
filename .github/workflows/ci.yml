@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: 24
       - run: node tools/generate.mjs --check
+      - run: node tools/generate-text-table.mjs --check
 
   rust:
     name: rust (native tests, wasm32 build)
