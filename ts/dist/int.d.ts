@@ -1,6 +1,7 @@
 /**
  * `n / d` rounded half to even (`-0.5` is 0, `-1.5` is -2, `-2.5` is -2). `null` when `d <= 0`, or when `n` or `d` is
- * outside the i128 range (the range of the Rust function).
+ * outside the i128 range (the range of the Rust function), or not a `bigint` at all (a JavaScript caller can pass
+ * anything; the package never throws).
  */
 export declare function divHalfEven(n: bigint, d: bigint): bigint | null;
 /**

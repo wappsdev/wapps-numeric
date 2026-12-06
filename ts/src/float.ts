@@ -8,6 +8,7 @@ const TWO_52 = 4503599627370496;
  * NaN and infinities come back unchanged.
  */
 export function roundHalfEvenF64(x: number): number {
+  if (typeof x !== "number") return NaN; // a value that is not a number is not a number
   // From 2^52 on every double is an integer already. This also returns NaN and the infinities.
   if (!(Math.abs(x) < TWO_52)) return x;
   const truncated = Math.trunc(x); // keeps the sign of a zero
@@ -72,7 +73,7 @@ function shortestDigits(x: number): [string, number] {
  * integral value has no fraction (`1`, never `1.0`); `-0` is `-0`; `NaN`, `inf` and `-inf`.
  */
 export function printF64(x: number): string {
-  if (Number.isNaN(x)) return "NaN";
+  if (typeof x !== "number" || Number.isNaN(x)) return "NaN";
   if (x === Infinity) return "inf";
   if (x === -Infinity) return "-inf";
   const sign = x < 0 || Object.is(x, -0) ? "-" : "";

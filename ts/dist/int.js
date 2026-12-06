@@ -22,9 +22,12 @@ function roundedQuotient(n, d) {
 }
 /**
  * `n / d` rounded half to even (`-0.5` is 0, `-1.5` is -2, `-2.5` is -2). `null` when `d <= 0`, or when `n` or `d` is
- * outside the i128 range (the range of the Rust function).
+ * outside the i128 range (the range of the Rust function), or not a `bigint` at all (a JavaScript caller can pass
+ * anything; the package never throws).
  */
 export function divHalfEven(n, d) {
+    if (typeof n !== "bigint" || typeof d !== "bigint")
+        return null;
     if (d <= 0n || !inI128(n) || !inI128(d))
         return null;
     return roundedQuotient(n, d);
@@ -34,6 +37,8 @@ export function divHalfEven(n, d) {
  * range, or when `a * b` is (the range of the Rust function).
  */
 export function mulDivHalfEven(a, b, d) {
+    if (typeof a !== "bigint" || typeof b !== "bigint" || typeof d !== "bigint")
+        return null;
     if (d <= 0n || !inI128(a) || !inI128(b) || !inI128(d))
         return null;
     const product = a * b;
@@ -43,6 +48,8 @@ export function mulDivHalfEven(a, b, d) {
 }
 /** `x` as a `number` when it is inside +-(2^53 - 1), else `null` (a refusal, never a rounded value). */
 export function toSafeMinor(x) {
+    if (typeof x !== "bigint")
+        return null; // a number is refused even when integral: money enters as a bigint
     if (x < -MAX_SAFE || x > MAX_SAFE)
         return null;
     return Number(x);

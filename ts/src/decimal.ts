@@ -16,6 +16,7 @@ const DECIMAL = /^(-?)([0-9]+)(?:\.([0-9]*))?$/;
  * +-(2^53 - 1) is refused, and so is a `minorDigits` that is not an integer in 0..=18. A refusal is `null`.
  */
 export function parseDecimalMinor(text: string, minorDigits: number): number | null {
+  if (typeof text !== "string") return null; // a JavaScript caller can pass anything; the package never throws
   if (!Number.isInteger(minorDigits) || minorDigits < 0 || minorDigits > MAX_MINOR_DIGITS) return null;
   const match = DECIMAL.exec(text);
   if (match === null) return null;
