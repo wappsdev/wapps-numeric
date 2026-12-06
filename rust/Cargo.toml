@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2021"
 rust-version = "1.82"
 description = "Exact numeric helpers shared bit for bit with the TypeScript package @wapps/numeric"
-license = "UNLICENSED"
+license = "MIT"
 publish = false
 
 # The library has no dependencies. serde_json is for the tests only (it reads ../vectors) and never reaches a consumer.
