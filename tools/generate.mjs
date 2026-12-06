@@ -481,12 +481,37 @@ function toSafeVectors() {
 
 const MAX_MINOR_DIGITS = 18;
 
+/**
+ * The grammar of the decimal text, checked one UTF-16 code unit at a time: `-`? digit+ (`.` digit*)?, digits being
+ * ASCII 0-9 only. A character loop on purpose: the implementations use a regular expression and an iterator, and
+ * this oracle shares neither.
+ */
+function splitDecimal(text) {
+  let i = 0;
+  let neg = "";
+  if (text.length > 0 && text.charCodeAt(0) === 0x2d) {
+    neg = "-";
+    i = 1;
+  }
+  const isDigit = (c) => c >= 0x30 && c <= 0x39;
+  let whole = "";
+  while (i < text.length && isDigit(text.charCodeAt(i))) whole += text[i++];
+  if (whole === "") return null;
+  let frac = "";
+  if (i < text.length && text.charCodeAt(i) === 0x2e) {
+    i++;
+    while (i < text.length && isDigit(text.charCodeAt(i))) frac += text[i++];
+  }
+  if (i !== text.length) return null; // anything else left: a second dot, a sign, a space, a letter, a newline...
+  return { neg, whole, frac };
+}
+
 /** Exact rational reading of the decimal text; no digit-by-digit state shared with the implementations. */
 function oracleParse(text, m) {
   if (!Number.isInteger(m) || m < 0 || m > MAX_MINOR_DIGITS) return null;
-  const match = /^(-?)([0-9]+)(?:\.([0-9]*))?$/.exec(text);
-  if (match === null) return null;
-  const [, neg, whole, frac = ""] = match;
+  const parts = splitDecimal(text);
+  if (parts === null) return null;
+  const { neg, whole, frac } = parts;
   // value = (whole.frac) = N / 10^f ; scaled = value * 10^m = N * 10^m / 10^f, rounded half to even on the magnitude
   const N = BigInt(whole + frac);
   const f = frac.length;
@@ -500,7 +525,7 @@ function parseVectors() {
   const cases = [];
   const add = (text, m, note) => cases.push({ text, m, note });
   const accept = [
-    ["0", 2], ["1", 2], ["1.", 2, "a trailing dot is allowed"], ["-1.", 2], ["00", 2], ["007.50", 2], ["0.00", 2], ["-0.00", 2, '"-0.00" is 0, not -0'],
+    ["0", 2], ["1", 2], ["1.", 2, "a trailing dot is allowed"], ["-1.", 2], ["00", 2, "leading zeros are accepted"], ["007.50", 2, "leading zeros are accepted"], ["0001", 0, "leading zeros are accepted"], ["-007", 0, "leading zeros are accepted"], ["-000.50", 2, "leading zeros are accepted"], ["0.00", 2], ["-0.00", 2, '"-0.00" is 0, not -0'],
     ["-0", 2], ["-0.", 0], ["0.5", 2], ["123.45", 2], ["-123.45", 2], ["123.4", 2], ["123", 0], ["123.456", 3], ["12.3456", 4], ["1.5", 0],
     ["-1.5", 0], ["2.5", 0, "tie to even"], ["-2.5", 0], ["3.5", 0], ["0.5", 0, "0.5 -> 0"], ["-0.5", 0, "-0.5 -> 0, no negative zero"], ["1.4999", 0], ["1.5001", 0],
     ["1.005", 2, "tie, 100 is even: stays"], ["1.015", 2, "tie, 101 is odd: up"], ["1.025", 2], ["1.035", 2], ["-1.005", 2], ["-1.015", 2],
@@ -758,7 +783,7 @@ function f32ConvertVectors() {
   const xs = f64Literals([
     0, -0, 1, -1, 0.1, -0.1, 0.5, 1.5, 3.4028234663852886e38, 3.4028235677973366e38, 3.4028235677973362e38, 3.402823567797337e38, 1e39, -1e39, 1.7976931348623157e308, Infinity, -Infinity, NaN,
     16777216, 16777217, 16777218, 16777219, 16777220, 33554433, 1e-45, 7e-46, 7.006492321624085e-46, 7.006492321624086e-46, 1e-46, -1e-46, 1.1754943508222875e-38, 1.1754942e-38, 5e-324,
-    2.5, 1 / 3, 123456.789, 0.30000000000000004, 8388608.5, 8388609.5,
+    2.5, 1 / 3, 123456.789, 0.30000000000000004, 8388608.5, 8388609.5, 1.000000059604644775390625, 1.0000000596046448,
   ]);
   for (let i = 0; i < 200; i++) {
     let b = rng.bits(64);

@@ -55,7 +55,7 @@ Integer (exact):
 
 Decimal text:
 - `parseDecimalMinor(text, minorDigits)` — a decimal string to integer minor units: optional leading `-`, digits,
-  optional `.` and digits; `"1."` allowed, `".5"`, `"+1"`, `"-"`, empty, exponents, spaces and thousands separators
+  optional `.` and digits; leading zeros (`"007.50"`, `"00"`) are accepted, as in the reference; `"1."` allowed, `".5"`, `"+1"`, `"-"`, empty, exponents, spaces and thousands separators
   refused; more decimals than `minorDigits` round half to even on the magnitude before the sign; `"-0.00"` is 0;
   beyond ±MAX_SAFE_INTEGER refused. (wapps-social-network's `Money::parse_decimal` is the reference behaviour — see
   its crates/core/src/money.rs.)

@@ -38,7 +38,10 @@ These are the estate's numeric rules. Each project follows them; this repository
 ## Functions
 
 The names are the same in both languages: camelCase in TypeScript, snake_case in Rust. A refusal is `null` in
-TypeScript and `None` in Rust. Neither side throws or panics on any input.
+TypeScript and `None` in Rust. Neither side throws or panics on any input: the Rust types keep the wrong kinds out, and
+the TypeScript functions check their argument types at run time (a value that is not a `bigint`, a `string` or an integer
+gives `null`; a value that is not a `number` gives `NaN`, and `printF64` prints `NaN`), so a JavaScript caller with `any`
+or JSON data gets a refusal, never an exception.
 
 | TypeScript | Rust | What it does |
 |---|---|---|
@@ -56,11 +59,14 @@ TypeScript and `None` in Rust. Neither side throws or panics on any input.
 - **Integer range.** `divHalfEven` and `mulDivHalfEven` accept values inside the i128 range on both sides.
   A TypeScript `bigint` outside that range, or a product `a * b` outside it, is refused, so both sides refuse the
   same inputs. (Rust `div_half_even` compares the remainder with its complement, so a very large `d` cannot overflow.)
-- **`parseDecimalMinor`.** Accepted: an optional leading `-`, ASCII digits, an optional `.` with ASCII digits
-  (`"1."` is allowed). Refused: `".5"`, `"-.5"`, `"+1"`, `"-"`, `""`, `"1.2.3"`, exponents, spaces, a trailing newline,
+- **`parseDecimalMinor`.** Accepted: an optional leading `-`, ASCII digits (leading zeros are fine: `"007.50"` is
+  750 at two digits), an optional `.` with ASCII digits (`"1."` is allowed). Refused: `".5"`, `"-.5"`, `"+1"`, `"-"`, `""`, `"1.2.3"`, exponents, spaces, a trailing newline,
   thousands separators, non-ASCII digits. More decimals than `minorDigits` round half to even on the magnitude,
   before the sign. `"-0.00"` is `0` (never `-0`). A result beyond +-(2^53 - 1) is refused, also when rounding up
   causes it. `minorDigits` must be an integer in `0..=18`, else the call is refused.
+  The limit is 2^53 - 1 on both sides on purpose: an `i64`-based Rust parser (such as the old
+  `Money::parse_decimal`) accepts up to 2^63 - 1, so a project migrating from it will refuse amounts it took before.
+  Such an amount cannot be held by a TypeScript `number` anyway.
 - **`roundHalfEvenF64`.** NaN and infinities come back unchanged. A zero result keeps the sign of the input
   (`-0.4` gives `-0`, as Rust's `round_ties_even`).
 - **`printF64`.** It prints what Rust's `format!("{}", x)` prints, which never uses an exponent: `1e21` is
@@ -70,6 +76,11 @@ TypeScript and `None` in Rust. Neither side throws or panics on any input.
   are exactly equally close, Rust takes the larger one; so does this package (V8 does not always).
 - **float32.** TypeScript values are doubles that hold a float32. The helpers cast the operands and the result with
   `Math.fround`, so any double is accepted and the answer is the Rust `f32` answer.
+- **float32 from Rust.** Rust callers make an f32 only with `f32(x_f64)` or `x_f64 as f32`, the same one rounding from a
+  double that `Math.fround` does. Never use an `f32` literal or `"...".parse::<f32>()` for a value that TypeScript
+  holds as a double: they round the decimal text straight to f32, and that can differ from rounding through the double
+  (the text `1.0000000596046447753906251` is just above the midpoint between two f32 values, so `parse::<f32>()` rounds it
+  up; read as a double it becomes the midpoint exactly, and `f32(x_f64)` then ties down to the even neighbour, `1`).
 - **NaN.** Vectors compare NaN as "any NaN": the sign and payload of a NaN differ between CPUs.
 
 ## Using it
