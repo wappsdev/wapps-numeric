@@ -1,0 +1,81 @@
+// Generator of go-task-hash.json. It mirrors royco-go/internal/meetings/service_actionitems.go (NormalizeTaskForHash, HashTask)
+// with the standard library only, so it runs outside the royco-go module:
+//
+//   mkdir /tmp/gen && cp go-task-hash.gen.go.txt /tmp/gen/main.go && cd /tmp/gen
+//   printf 'module gen\ngo 1.26\n' > go.mod && go run . > go-task-hash.json
+//
+// Output: Go's unicode.ToLower table (only the runes that change), Go's unicode.IsSpace set, and the SHA-256 hex of
+// HashTask for a few tasks. Go 1.26 carries Unicode 15.0.0. Node and workerd carry a newer version, which the
+// lower-casing in src/domain/task-hash.ts compensates for.
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"unicode"
+)
+
+func normalize(task string) string {
+	task = strings.ToLower(strings.TrimSpace(task))
+	return strings.Join(strings.Fields(task), " ")
+}
+
+func hash(task string) string {
+	sum := sha256.Sum256([]byte(normalize(task)))
+	return hex.EncodeToString(sum[:])
+}
+
+type vector struct {
+	Task       string `json:"task"`
+	Normalized string `json:"normalized"`
+	Hash       string `json:"hash"`
+}
+
+func main() {
+	lower := map[string]string{}
+	var space []string
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if r >= 0xD800 && r <= 0xDFFF {
+			continue
+		}
+		if l := unicode.ToLower(r); l != r {
+			lower[fmt.Sprintf("%X", r)] = fmt.Sprintf("%X", l)
+		}
+		if unicode.IsSpace(r) {
+			space = append(space, fmt.Sprintf("%X", r))
+		}
+	}
+	tasks := []string{
+		"Deploy the staging server",
+		"  Ship İstanbul   release ",
+		"ΣΟΦΙΑ ΤΕΣΤ",
+		"a b\u0085c",
+		"\u0085x\u0085",
+		"a\u00a0b",
+		"a\u2003b",
+		"a\xef\xbb\xbfb",
+		"a\u180eb",
+		"ΑΣ",
+		"İ",
+		"Staging ortamını deploy et",
+	}
+	var vectors []vector
+	for _, t := range tasks {
+		vectors = append(vectors, vector{t, normalize(t), hash(t)})
+	}
+	out := map[string]any{"unicode": unicode.Version, "lower": lower, "space": space, "vectors": vectors}
+	raw, _ := json.MarshalIndent(out, "", " ")
+	// ASCII-only output: an invisible character such as U+0085 or U+FEFF stays readable and visible in review.
+	var ascii strings.Builder
+	for _, r := range string(raw) {
+		if r < 0x80 {
+			ascii.WriteRune(r)
+		} else {
+			fmt.Fprintf(&ascii, "\\u%04x", r)
+		}
+	}
+	fmt.Println(ascii.String())
+}
