@@ -16,6 +16,9 @@ const HANDLED: &[&str] = &[
     "f32_convert.json",
     "f32_ops.json",
     "f32_chain.json",
+    "lower_pinned.json",
+    "go_trim.json",
+    "normalize_text.json",
 ];
 
 fn vectors_dir() -> PathBuf {
@@ -225,4 +228,95 @@ fn f32_chain_vectors() {
             same_f32(cur, f32_field(want), &c);
         }
     }
+}
+
+/// A text vector: `input` and `expect` are strings (JSON escapes decoded by serde_json).
+fn text_cases(name: &str) -> Vec<(String, String, Value)> {
+    load(name)
+        .into_iter()
+        .map(|c| {
+            (
+                c["input"].as_str().unwrap().to_string(),
+                c["expect"].as_str().unwrap().to_string(),
+                c,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn lower_pinned_vectors() {
+    for (input, expect, c) in text_cases("lower_pinned.json") {
+        assert_eq!(lower_pinned(&input), expect, "{c}");
+    }
+}
+
+#[test]
+fn go_trim_vectors() {
+    for (input, expect, c) in text_cases("go_trim.json") {
+        assert_eq!(go_trim(&input), expect, "{c}");
+    }
+}
+
+#[test]
+fn normalize_text_vectors() {
+    for (input, expect, c) in text_cases("normalize_text.json") {
+        assert_eq!(normalize_text(&input), expect, "{c}");
+    }
+}
+
+/// Go's own output (written by the Go program in tools/sources), the oracle of the exhaustive checks.
+fn go_tables() -> (std::collections::HashMap<u32, u32>, BTreeSet<u32>) {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tools/sources/go-task-hash.json");
+    let doc: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let hex = |s: &str| u32::from_str_radix(s, 16).unwrap();
+    let lower = doc["lower"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(from, to)| (hex(from), hex(to.as_str().unwrap())))
+        .collect();
+    let space = doc["space"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| hex(s.as_str().unwrap()))
+        .collect();
+    (lower, space)
+}
+
+#[test]
+fn every_scalar_value_lower_cases_and_trims_as_go_does() {
+    let (lower, space) = go_tables();
+    assert_eq!((lower.len(), space.len()), (1433, 25));
+    let mut checked = 0u32;
+    for cp in 0..=0x10FFFFu32 {
+        let Some(c) = char::from_u32(cp) else {
+            continue;
+        };
+        checked += 1;
+        let one = c.to_string();
+        let lowered = char::from_u32(lower.get(&cp).copied().unwrap_or(cp))
+            .unwrap()
+            .to_string();
+        assert_eq!(lower_pinned(&one), lowered, "lower_pinned of U+{cp:X}");
+        let is_space = space.contains(&cp);
+        let wrapped = format!("{c}x{c}");
+        assert_eq!(
+            go_trim(&wrapped),
+            if is_space { "x" } else { wrapped.as_str() },
+            "go_trim around U+{cp:X}"
+        );
+        assert_eq!(
+            go_trim(&one),
+            if is_space { "" } else { one.as_str() },
+            "go_trim of U+{cp:X}"
+        );
+        assert_eq!(
+            normalize_text(&one),
+            if is_space { String::new() } else { lowered },
+            "normalize_text of U+{cp:X}"
+        );
+    }
+    assert_eq!(checked, 1_112_064);
 }
