@@ -1,6 +1,6 @@
 {
   "name": "@wapps/numeric",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Exact numeric helpers shared bit for bit with the Rust crate wapps-numeric",
   "type": "module",
   "license": "UNLICENSED",
