@@ -89,6 +89,10 @@ const HANDLED = [
   "f32_convert.json",
   "f32_ops.json",
   "f32_chain.json",
+  // The text vectors are run by text.test.ts.
+  "lower_pinned.json",
+  "go_trim.json",
+  "normalize_text.json",
 ];
 
 test("every vectors file has a test and every test a file", () => {
