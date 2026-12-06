@@ -37,7 +37,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # ts/dist is committed so that a git tag installs without a build step. Start from an empty dist, so that the
+      # build alone decides what it holds: a missing file, a stale leftover file or a changed file all show in git.
+      - run: rm -rf ts/dist
       - run: npm ci
       - run: npm test
-      # ts/dist is committed so that a git tag installs without a build step. The build must not change it.
-      - run: git diff --exit-code -- ts/dist
+      - name: ts/dist is what the build writes
+        run: |
+          status="$(git status --porcelain -- ts/dist)"
+          if [ -n "$status" ]; then
+            echo "ts/dist differs from the committed one:"
+            echo "$status"
+            exit 1
+          fi
